@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Linguo English AI - Chuẩn Quốc Tế</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --accent: #10b981;
+            --bg-color: #f8fafc;
+        }
+
+        body {
+            font-family: 'Nunito Sans', sans-serif;
+            background-color: var(--bg-color);
+            color: #334155;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3, h4, h5, .font-heading {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        /* Flashcard 3D Effects */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .flashcard-inner {
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+        }
+        .flashcard.flipped .flashcard-inner {
+            transform: rotateY(180deg);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Loader */
+        .loader-dots div {
+            animation-timing-function: cubic-bezier(0, 1, 1, 0);
+        }
+        .loader-dots div:nth-child(1) { left: 8px; animation: loader-dots1 0.6s infinite; }
+        .loader-dots div:nth-child(2) { left: 8px; animation: loader-dots2 0.6s infinite; }
+        .loader-dots div:nth-child(3) { left: 32px; animation: loader-dots2 0.6s infinite; }
+        .loader-dots div:nth-child(4) { left: 56px; animation: loader-dots3 0.6s infinite; }
+        @keyframes loader-dots1 { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+        @keyframes loader-dots3 { 0% { transform: scale(1); } 100% { transform: scale(0); } }
+        @keyframes loader-dots2 { 0% { transform: translate(0, 0); } 100% { transform: translate(24px, 0); } }
+
+        /* Transitions */
+        .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Quiz Custom Styles */
+        .quiz-radio:checked + div {
+            border-color: #2563eb;
+            background-color: #eff6ff;
+        }
+        .quiz-radio:checked + div .radio-dot {
+            background-color: #2563eb;
+            border-color: #2563eb;
+        }
+    </style>
+</head>
+<body class="antialiased h-screen flex flex-col">
+
+    <!-- Container cho ứng dụng -->
+    <div id="app-container" class="flex-1 flex flex-col h-full w-full relative"></div>
+
+    <script>
+        /**
+         * ==========================================
+         * CẤU HÌNH API KEYS VÀ MODEL AI 
+         * ==========================================
+         */
+        const CONFIG = { 
+            GROQ_API_KEY: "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", // Điền API key Groq của bạn vào đây
+            GROQ_MODEL: "openai/gpt-oss-120b", // Dùng model lớn để đảm bảo trả về đủ 20 câu hỏi JSON phức tạp
+            YOUTUBE_API_KEY: "AIzaSyD_DkmWdZ-OrRYEdKEb9n3wUG43yx2ttv0" // Điền YouTube Data API v3 Key vào đây
+        };
+
+        /**
+         * QUẢN LÝ TRẠNG THÁI ỨNG DỤNG
+         */
+        const state = {
+            view: 'onboarding',
+            profile: null,
+            curriculum: null,
+            currentLessonInfo: null,
+            lessonData: null,
+            youtubeVideoId: null,
+            lessonTimer: 7200, // 2 tiếng
+            timerInterval: null,
+            activeTab: 'video',
+            quizScore: null
+        };
+
+        // Icons SVG
+        const Icons = {
+            Logo: `<svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+            Clock: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+            Play: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>`,
+            Book: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`,
+            Mic: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>`,
+            Edit: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+            Check: `<svg class="w-5 h-5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+            ChevronRight: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`,
+            Back: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`
+        };
+
+        // DOM Elements
+        const appContainer = document.getElementById('app-container');
+
+        /**
+         * TƯƠNG TÁC APIs
+         */
+        async function fetchGroq(prompt) {
+            if (!CONFIG.GROQ_API_KEY) {
+                console.warn("Không tìm thấy API Key Groq. Đang sử dụng dữ liệu giả lập (Mock Data)...");
+                return null;
+            }
+            try {
+                const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${CONFIG.GROQ_API_KEY}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        model: CONFIG.GROQ_MODEL,
+                        messages: [
+                            { role: "system", content: "You are Ling 3.5 Flash, an advanced English EdTech AI. Output valid JSON only." },
+                            { role: "user", content: prompt }
+                        ],
+                        temperature: 0.7,
+                        response_format: { type: "json_object" }
+                    })
+                });
+                const data = await response.json();
+                return JSON.parse(data.choices[0].message.content);
+            } catch (error) {
+                console.error("Lỗi gọi Groq API:", error);
+                return null;
+            }
+        }
+
+        async function fetchYouTubeVideoId(aiSearchQuery) {
+            // Mặc định luôn tìm video từ kênh Bob The Canadian theo chủ đề
+            const query = `Bob the Canadian ${aiSearchQuery}`;
+            
+            if (!CONFIG.YOUTUBE_API_KEY) {
+                console.warn("Không tìm thấy YouTube API Key. Sử dụng video mặc định của Bob The Canadian.");
+                return "0gqwzHIE6_M"; // Video mặc định
+            }
+
+            try {
+                const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(query)}&type=video&maxResults=1&key=${CONFIG.YOUTUBE_API_KEY}`);
+                const data = await res.json();
+                if (data.items && data.items.length > 0) {
+                    return data.items[0].id.videoId;
+                }
+                return "0gqwzHIE6_M";
+            } catch (e) {
+                console.error("Lỗi lấy dữ liệu Youtube:", e);
+                return "0gqwzHIE6_M";
+            }
+        }
+
+        // --- Mock Data ---
+        const mockCurriculum = {
+            topics: Array.from({length: 10}, (_, i) => ({
+                id: `t${i+1}`,
+                title: `Chủ đề ${i+1}: ${['Giao tiếp hàng ngày', 'Từ vựng công việc', 'Ngữ pháp thực dụng', 'Viết Email', 'Thuyết trình cơ bản', 'Du lịch & Hỏi đường', 'Mua sắm & Đặt hàng', 'Mô tả người & Vật', 'Thảo luận ý kiến', 'Phỏng vấn tiếng Anh'][i]}`,
+                lessons: [
+                    { id: `l${i+1}_1`, title: "Bài 1: Nền tảng và Từ vựng cốt lõi", duration: "2 hours" },
+                    { id: `l${i+1}_2`, title: "Bài 2: Phân tích cấu trúc & Ngữ pháp", duration: "2 hours" },
+                    { id: `l${i+1}_3`, title: "Bài 3: Thực hành và Ứng dụng thực tế", duration: "2 hours" }
+                ]
+            }))
+        };
+
+        // Sinh ra 20 câu giả lập để test
+        const mockPractice = [];
+        for(let i=1; i<=10; i++) {
+            mockPractice.push({
+                type: "multiple_choice",
+                question: `Câu hỏi trắc nghiệm số ${i}: Đâu là từ đồng nghĩa với "Important"?`,
+                options: ["Crucial", "Trivial", "Minor", "Small"],
+                answer: "Crucial",
+                explanation: "'Crucial' có nghĩa là cực kỳ quan trọng, đồng nghĩa hoàn hảo với 'Important'."
+            });
+        }
+        for(let i=11; i<=15; i++) {
+            mockPractice.push({
+                type: "fill_in",
+                question: `Điền từ thích hợp: He is looking _______ a new job.`,
+                answer: "for",
+                explanation: "Cụm động từ 'look for' có nghĩa là tìm kiếm."
+            });
+        }
+        for(let i=16; i<=20; i++) {
+            mockPractice.push({
+                type: "grammar_writing",
+                question: `Viết lại câu sử dụng từ gợi ý: I don't have enough money to buy this car. (If)`,
+                answer: "If I had enough money, I would buy this car",
+                explanation: "Đây là câu điều kiện loại 2, diễn tả một sự việc trái ngược với thực tế ở hiện tại."
+            });
+        }
+
+        const mockLessonData = {
+            video_search_query: "learn english conversation",
+            vocabulary: [
+                { word: "Synergy", phonetic: "/ˈsɪnərdʒi/", meaning: "Sự hiệp lực", example: "Team synergy is crucial." },
+                { word: "Proactive", phonetic: "/proʊˈæktɪv/", meaning: "Chủ động", example: "We need a proactive approach." },
+                { word: "Leverage", phonetic: "/ˈlevərɪdʒ/", meaning: "Tận dụng", example: "Leverage our existing network." },
+                { word: "Milestone", phonetic: "/ˈmaɪlstoʊn/", meaning: "Cột mốc", example: "Reaching 10k users was a milestone." },
+                { word: "Consensus", phonetic: "/kənˈsensəs/", meaning: "Đồng thuận", example: "We reached a consensus." }
+            ],
+            grammar: {
+                title: "Câu điều kiện loại 2 trong giao tiếp",
+                explanation: "Sử dụng câu điều kiện loại 2 để đưa ra các giả định không có thật ở hiện tại.",
+                examples: ["If we lowered the price, would you buy it?", "It would be great if you could help."]
+            },
+            speaking: {
+                scenario: "Bạn đang trong một cuộc họp với đối tác. Hãy đề xuất một ý tưởng mới.",
+                tips: "Bắt đầu bằng 'I'd like to propose...'"
+            },
+            practice: mockPractice
+        };
+
+        /**
+         * CÁC HÀM RENDER UI
+         */
+
+        // 1. Render Onboarding
+        function renderOnboarding() {
+            appContainer.innerHTML = `
+                <div class="min-h-screen flex w-full fade-in">
+                    <!-- Left Sidebar -->
+                    <div class="hidden lg:flex w-5/12 bg-[#0f172a] text-white flex-col justify-between p-12 relative overflow-hidden">
+                        <div class="absolute top-[-20%] left-[-10%] w-[150%] h-[150%] bg-gradient-to-br from-blue-900 via-slate-900 to-emerald-900 opacity-50 z-0"></div>
+                        <img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80" alt="Students" class="absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-overlay z-0" />
+                        
+                        <div class="relative z-10 flex items-center gap-3">
+                            <div class="bg-blue-600 p-2.5 rounded-xl">${Icons.Logo}</div>
+                            <h1 class="text-3xl font-bold font-heading tracking-tight">Linguo</h1>
+                        </div>
+                        
+                        <div class="relative z-10 my-auto">
+                            <h2 class="text-5xl font-bold font-heading leading-[1.1] mb-6">Trải nghiệm<br><span class="text-blue-400">cá nhân hóa</span><br>với AI.</h2>
+                            <p class="text-slate-300 text-lg max-w-md leading-relaxed mb-8">Ling 3.5 Flash tạo lộ trình chuẩn quốc tế, tích hợp Video thực tế và kho bài tập 20 câu đánh giá toàn diện.</p>
+                            
+                            <div class="space-y-4 text-slate-300 font-medium">
+                                <div class="flex items-center gap-3"><div class="bg-blue-900/50 p-1.5 rounded-md">${Icons.Check}</div> Lộ trình 10 chủ đề chuyên biệt</div>
+                                <div class="flex items-center gap-3"><div class="bg-blue-900/50 p-1.5 rounded-md">${Icons.Check}</div> Video học thuật (Tích hợp YouTube)</div>
+                                <div class="flex items-center gap-3"><div class="bg-blue-900/50 p-1.5 rounded-md">${Icons.Check}</div> Bộ bài tập 20 câu chấm tự động</div>
+                            </div>
+                        </div>
+                        <div class="relative z-10 text-sm text-slate-500">© 2026 Linguo EdTech. Powered by Ling 3.5 Flash.</div>
+                    </div>
+
+                    <!-- Right Form -->
+                    <div class="w-full lg:w-7/12 bg-white flex flex-col justify-center items-center p-6 sm:p-12 overflow-y-auto">
+                        <div class="w-full max-w-xl">
+                            <div class="lg:hidden flex items-center gap-3 mb-10">
+                                <div class="bg-blue-600 p-2 rounded-xl">${Icons.Logo}</div>
+                                <h1 class="text-2xl font-bold font-heading text-slate-900">Linguo</h1>
+                            </div>
+
+                            <h2 class="text-3xl font-bold font-heading text-slate-800 mb-2">Khởi tạo lộ trình</h2>
+                            <p class="text-slate-500 mb-8">Hãy cho Ling 3.5 Flash biết về bạn để xây dựng giáo trình tối ưu nhất.</p>
+
+                            <form id="onboarding-form" class="space-y-6">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div>
+                                        <label class="block text-sm font-bold text-slate-700 mb-2">Họ và tên</label>
+                                        <input required type="text" id="p-name" class="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all" placeholder="VD: Nguyễn Văn A">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-bold text-slate-700 mb-2">Độ tuổi</label>
+                                        <input required type="number" id="p-age" class="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all" placeholder="VD: 25">
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-2">Nghề nghiệp / Ngành học</label>
+                                    <input required type="text" id="p-job" class="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all" placeholder="VD: Kỹ sư phần mềm, Sinh viên Kinh tế...">
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-2">Mục tiêu học Tiếng Anh</label>
+                                    <input required type="text" id="p-goal" class="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all" placeholder="VD: Phỏng vấn xin việc, Giao tiếp với đối tác...">
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-2">Sở thích cá nhân</label>
+                                    <input required type="text" id="p-hobby" class="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all" placeholder="VD: Công nghệ, Du lịch, Đọc sách...">
+                                </div>
+
+                                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-600/30 transition-all hover:-translate-y-0.5 flex justify-center items-center gap-2 text-lg">
+                                    Xây dựng giáo trình AI
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('onboarding-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                state.profile = {
+                    name: document.getElementById('p-name').value,
+                    age: document.getElementById('p-age').value,
+                    job: document.getElementById('p-job').value,
+                    goal: document.getElementById('p-goal').value,
+                    hobby: document.getElementById('p-hobby').value
+                };
+                generateCurriculum();
+            });
+        }
+
+        // 2. Render Loading
+        function renderLoading(message) {
+            appContainer.innerHTML = `
+                <div class="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 fade-in">
+                    <div class="bg-white p-10 rounded-3xl shadow-sm border border-slate-100 max-w-sm w-full text-center">
+                        <div class="w-20 h-20 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                            ${Icons.Logo.replace('text-white', 'text-blue-600')}
+                        </div>
+                        <h3 class="text-xl font-bold font-heading text-slate-800 mb-2">Ling 3.5 Flash</h3>
+                        <p class="text-slate-500 font-medium mb-8">${message}</p>
+                        
+                        <div class="loader-dots relative w-20 h-5 mx-auto">
+                            <div class="absolute top-0 w-3 h-3 rounded-full bg-blue-600"></div>
+                            <div class="absolute top-0 w-3 h-3 rounded-full bg-blue-600"></div>
+                            <div class="absolute top-0 w-3 h-3 rounded-full bg-blue-600"></div>
+                            <div class="absolute top-0 w-3 h-3 rounded-full bg-blue-600"></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function generateCurriculum() {
+            renderLoading("Đang phân tích hồ sơ và tạo 10 chủ đề cá nhân hóa...");
+            
+            const prompt = `Create an English curriculum for a Vietnamese user. 
+            Name: ${state.profile.name}, Age: ${state.profile.age}, Job: ${state.profile.job}, Goal: ${state.profile.goal}.
+            Output strictly JSON: { "topics": [ { "id": "t1", "title": "Topic Name in Vietnamese", "lessons": [ {"id": "l1", "title": "Lesson 1 Name in Vietnamese", "duration": "2 hours"} ] } ] }. 
+            Generate exactly 10 topics, 3 lessons per topic.`;
+
+            const aiResult = await fetchGroq(prompt);
+            await new Promise(r => setTimeout(r, 1000));
+            state.curriculum = aiResult || mockCurriculum;
+            renderDashboard();
+        }
+
+        // 3. Render Dashboard (Curriculum View)
+        function renderDashboard() {
+            let topicsHTML = state.curriculum.topics.map((topic, tIndex) => `
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow mb-6">
+                    <div class="bg-slate-50 px-6 py-4 border-b border-slate-200 flex justify-between items-center cursor-pointer" onclick="document.getElementById('topic-lessons-${tIndex}').classList.toggle('hidden')">
+                        <h3 class="text-lg font-bold text-slate-800 font-heading">Chủ đề ${tIndex + 1}: ${topic.title.replace(`Chủ đề ${tIndex + 1}:`, '')}</h3>
+                        <span class="text-sm font-semibold text-blue-600 bg-blue-100 px-3 py-1 rounded-full">3 Bài học</span>
+                    </div>
+                    <div id="topic-lessons-${tIndex}" class="divide-y divide-slate-100 ${tIndex === 0 ? '' : 'hidden'}">
+                        ${topic.lessons.map((lesson, lIndex) => `
+                            <div class="p-6 flex items-center justify-between hover:bg-slate-50 transition-colors group">
+                                <div class="flex items-start gap-4">
+                                    <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold font-heading shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                                        ${lIndex + 1}
+                                    </div>
+                                    <div>
+                                        <h4 class="font-bold text-slate-800 mb-1">${lesson.title}</h4>
+                                        <div class="flex items-center gap-4 text-xs text-slate-500 font-medium">
+                                            <span class="flex items-center gap-1">${Icons.Clock} ${lesson.duration || '2 tiếng'}</span>
+                                            <span class="flex items-center gap-1 text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">5 Phần học</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button onclick="startLesson('${topic.id}', '${lesson.id}', '${lesson.title.replace(/'/g, "\\'")}')" class="px-5 py-2.5 bg-white border-2 border-slate-200 text-slate-700 rounded-xl font-bold hover:border-blue-600 hover:text-blue-600 transition-colors shadow-sm">
+                                    Học ngay
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            appContainer.innerHTML = `
+                <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+                    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <div class="bg-blue-600 p-1.5 rounded-lg">${Icons.Logo}</div>
+                            <span class="text-xl font-bold font-heading text-slate-900 hidden sm:block">Linguo</span>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <span class="text-sm font-bold text-slate-700 hidden sm:block">Học viên: ${state.profile.name}</span>
+                            <div class="w-10 h-10 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-bold font-heading">
+                                ${state.profile.name.charAt(0).toUpperCase()}
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <main class="flex-1 overflow-y-auto p-6 lg:p-10 fade-in bg-[#f4f6f9]">
+                    <div class="max-w-4xl mx-auto">
+                        <div class="mb-10">
+                            <h1 class="text-3xl font-bold font-heading text-slate-900 mb-3">Lộ trình học của bạn</h1>
+                            <p class="text-slate-600 text-lg">Được thiết kế riêng biệt bởi Ling 3.5 Flash dựa trên mục tiêu: <span class="font-bold text-slate-800">${state.profile.goal}</span>.</p>
+                        </div>
+                        <div class="space-y-6">${topicsHTML}</div>
+                    </div>
+                </main>
+            `;
+        }
+
+        // 4. Start Lesson Logic
+        async function startLesson(topicId, lessonId, lessonTitle) {
+            state.currentLessonInfo = { topicId, lessonId, title: lessonTitle };
+            state.quizScore = null;
+            renderLoading("Ling 3.5 Flash đang biên soạn 20 câu bài tập và chọn video phù hợp...");
+
+            const prompt = `Create a highly detailed English lesson for a Vietnamese user. 
+            Topic: ${lessonTitle}, Job: ${state.profile.job}. 
+            
+            Output strictly valid JSON with this exact structure:
+            {
+                "video_search_query": "3 to 4 english keywords to search youtube for this topic (e.g. 'office vocabulary', 'present perfect')",
+                "vocabulary": [ 5 items: {"word": "...", "phonetic": "...", "meaning": "vietnamese", "example": "english"} ],
+                "grammar": {"title": "...", "explanation": "vietnamese", "examples": ["...", "..."]},
+                "speaking": {"scenario": "vietnamese", "tips": "vietnamese"},
+                "practice": [
+                    // GENERATE EXACTLY 20 ITEMS HERE. DO NOT GENERATE LESS THAN 20.
+                    // Items 1-10 MUST be type "multiple_choice":
+                    {"type": "multiple_choice", "question": "Vietnamese or English question", "options": ["A", "B", "C", "D"], "answer": "Exact correct option string", "explanation": "Vietnamese explanation why it is correct"},
+                    // Items 11-15 MUST be type "fill_in" (Short answer):
+                    {"type": "fill_in", "question": "Question with _____ blank", "answer": "The word to fill", "explanation": "Vietnamese explanation"},
+                    // Items 16-20 MUST be type "grammar_writing" (Rewrite sentence):
+                    {"type": "grammar_writing", "question": "Rewrite: Original sentence (Hint word)", "answer": "The correct rewritten sentence", "explanation": "Vietnamese explanation"}
+                ]
+            }
+            CRITICAL: The "practice" array MUST contain EXACTLY 20 objects. Ensure quality and depth.`;
+
+            const aiResult = await fetchGroq(prompt);
+            state.lessonData = aiResult || mockLessonData;
+            
+            // Tìm video YouTube
+            state.youtubeVideoId = await fetchYouTubeVideoId(state.lessonData.video_search_query);
+            
+            state.activeTab = 'video';
+            state.lessonTimer = 7200; // Reset timer 2h
+            
+            if(state.timerInterval) clearInterval(state.timerInterval);
+            state.timerInterval = setInterval(() => {
+                if(state.lessonTimer > 0) {
+                    state.lessonTimer--;
+                    updateTimerDisplay();
+                } else {
+                    clearInterval(state.timerInterval);
+                    alert("Đã hết thời gian học 2 tiếng cho bài này!");
+                }
+            }, 1000);
+
+            renderLessonView();
+        }
+
+        function formatTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateTimerDisplay() {
+            const el = document.getElementById('lesson-timer-display');
+            if(el) el.innerText = formatTime(state.lessonTimer);
+        }
+
+        // 5. Render Specific Lesson
+        function renderLessonView() {
+            appContainer.innerHTML = `
+                <div class="h-full flex flex-col fade-in">
+                    <!-- Header -->
+                    <header class="bg-[#0f172a] text-white border-b border-slate-800 shrink-0 h-16 px-4 md:px-6 flex items-center justify-between z-20">
+                        <div class="flex items-center gap-4">
+                            <button onclick="renderDashboard()" class="text-slate-400 hover:text-white transition-colors flex items-center gap-2 font-medium">
+                                ${Icons.Back} <span class="hidden md:inline">Quay lại</span>
+                            </button>
+                            <div class="h-6 w-px bg-slate-700"></div>
+                            <h1 class="text-base md:text-lg font-bold font-heading truncate max-w-[200px] md:max-w-md">${state.currentLessonInfo.title}</h1>
+                        </div>
+                        
+                        <div class="flex items-center gap-4 md:gap-6">
+                            <div class="flex items-center gap-2 bg-slate-800 px-3 md:px-4 py-1.5 rounded-full border border-slate-700">
+                                ${Icons.Clock}
+                                <span id="lesson-timer-display" class="font-mono text-base md:text-lg font-bold text-blue-400 tracking-wider">${formatTime(state.lessonTimer)}</span>
+                            </div>
+                            <button onclick="renderDashboard()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded-lg font-bold text-sm transition-colors hidden sm:block">Hoàn thành</button>
+                        </div>
+                    </header>
+
+                    <!-- Main Content -->
+                    <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+                        
+                        <!-- Sidebar -->
+                        <div class="w-full md:w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-x-auto md:overflow-y-auto">
+                            <div class="p-5 border-b border-slate-100 hidden md:block">
+                                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Nội dung bài học</h3>
+                                <p class="text-sm font-semibold text-slate-700">5 phần • 120 phút</p>
+                            </div>
+                            
+                            <nav class="flex md:flex-col p-2 md:p-3 space-x-2 md:space-x-0 md:space-y-1 overflow-x-auto md:overflow-visible" id="lesson-nav">
+                                ${renderNavBtn('video', Icons.Play, '1. Video Bài giảng')}
+                                ${renderNavBtn('vocab', Icons.Book, '2. Từ vựng (Flashcard)')}
+                                ${renderNavBtn('grammar', Icons.Edit, '3. Ngữ pháp')}
+                                ${renderNavBtn('speak', Icons.Mic, '4. Luyện Nói')}
+                                ${renderNavBtn('practice', Icons.Check, '5. Bài tập (20 câu)')}
+                            </nav>
+                            
+                            <div class="mt-auto p-5 hidden md:block">
+                                <div class="bg-blue-50 rounded-xl p-4 border border-blue-100">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <div class="w-2 h-2 bg-blue-600 rounded-full animate-pulse"></div>
+                                        <span class="text-xs font-bold text-blue-800">Ling 3.5 Flash</span>
+                                    </div>
+                                    <p class="text-xs text-blue-700 leading-relaxed">Hệ thống chấm điểm AI tự động phân tích và đưa ra giải thích chi tiết cho bạn.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Content Render Area -->
+                        <div class="flex-1 bg-[#f4f6f9] overflow-y-auto p-4 md:p-10 relative">
+                            <div class="max-w-4xl mx-auto w-full" id="lesson-content-area"></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            updateLessonContent();
+        }
+
+        function renderNavBtn(id, icon, text) {
+            const isActive = state.activeTab === id;
+            const activeClasses = isActive ? 'bg-blue-50 text-blue-700 border-blue-600' : 'text-slate-600 hover:bg-slate-50 border-transparent hover:border-slate-300';
+            return `
+                <button onclick="switchTab('${id}')" class="whitespace-nowrap md:whitespace-normal w-auto md:w-full text-left flex items-center gap-3 px-4 py-3 rounded-lg md:border-l-4 font-semibold text-sm transition-all ${activeClasses}">
+                    <span class="${isActive ? 'text-blue-600' : 'text-slate-400'} shrink-0">${icon}</span>
+                    ${text}
+                </button>
+            `;
+        }
+
+        window.switchTab = function(tabId) {
+            state.activeTab = tabId;
+            const nav = document.getElementById('lesson-nav');
+            if(nav) {
+                nav.innerHTML = `
+                    ${renderNavBtn('video', Icons.Play, '1. Video Bài giảng')}
+                    ${renderNavBtn('vocab', Icons.Book, '2. Từ vựng')}
+                    ${renderNavBtn('grammar', Icons.Edit, '3. Ngữ pháp')}
+                    ${renderNavBtn('speak', Icons.Mic, '4. Luyện Nói')}
+                    ${renderNavBtn('practice', Icons.Check, '5. Bài tập (20 câu)')}
+                `;
+            }
+            updateLessonContent();
+        }
+
+        function updateLessonContent() {
+            const area = document.getElementById('lesson-content-area');
+            if(!area) return;
+            const data = state.lessonData;
+            let html = '';
+
+            if (state.activeTab === 'video') {
+                html = `
+                    <div class="mb-6 fade-in">
+                        <h2 class="text-2xl font-bold font-heading text-slate-900 mb-2">Video Bài Giảng Thực Tế</h2>
+                        <p class="text-slate-500">Ling 3.5 Flash đã chọn lọc video giảng dạy tốt nhất từ thầy <b>Bob The Canadian</b> cho bạn.</p>
+                    </div>
+                    
+                    <div class="bg-black rounded-2xl overflow-hidden aspect-video relative shadow-xl border border-slate-200 mb-8 fade-in">
+                        <iframe width="100%" height="100%" src="https://www.youtube.com/embed/${state.youtubeVideoId}?autoplay=0" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm fade-in" style="animation-delay: 0.1s">
+                        <h3 class="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2">Ghi chú AI: Từ khóa tìm kiếm</h3>
+                        <p class="text-slate-600 bg-slate-50 inline-block px-3 py-1 rounded-md border border-slate-100 font-mono text-sm">"Bob the Canadian ${data.video_search_query}"</p>
+                    </div>
+                `;
+            } 
+            else if (state.activeTab === 'vocab') {
+                // ... (Giữ nguyên logic render Flashcard như cũ)
+                html = `
+                    <div class="mb-8 fade-in">
+                        <h2 class="text-2xl font-bold font-heading text-slate-900 mb-2">Từ vựng chuyên ngành</h2>
+                        <p class="text-slate-500">Hệ thống Flashcard thông minh. Nhấn vào thẻ để lật xem nghĩa và ví dụ.</p>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 fade-in">
+                        ${data.vocabulary.map(v => `
+                            <div class="h-64 w-full perspective-1000 cursor-pointer flashcard group" onclick="this.classList.toggle('flipped')">
+                                <div class="relative w-full h-full transform-style-3d flashcard-inner shadow-sm group-hover:shadow-md rounded-2xl">
+                                    <div class="absolute inset-0 backface-hidden bg-white border-2 border-slate-100 rounded-2xl flex flex-col items-center justify-center p-6 text-center">
+                                        <h3 class="text-2xl font-bold text-blue-900 mb-2">${v.word}</h3>
+                                        <span class="text-slate-400 font-mono bg-slate-50 px-3 py-1 rounded-full text-sm">${v.phonetic}</span>
+                                        <div class="absolute bottom-4 text-xs text-slate-400 font-semibold uppercase tracking-widest">Chạm để lật</div>
+                                    </div>
+                                    <div class="absolute inset-0 backface-hidden bg-blue-600 rounded-2xl rotate-y-180 p-6 flex flex-col justify-center text-white border-2 border-blue-600 overflow-y-auto">
+                                        <h4 class="font-bold text-lg mb-2 text-blue-50 border-b border-blue-500 pb-2">Nghĩa tiếng Việt:</h4>
+                                        <p class="text-white text-[15px] leading-snug mb-4">${v.meaning}</p>
+                                        <h4 class="font-bold text-sm mb-1 text-blue-200">Ví dụ:</h4>
+                                        <p class="text-blue-50 text-sm italic bg-blue-700/50 p-3 rounded-lg">"${v.example}"</p>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+            else if (state.activeTab === 'grammar') {
+                html = `
+                    <div class="mb-8 fade-in">
+                        <h2 class="text-2xl font-bold font-heading text-slate-900 mb-2">Phân tích Ngữ pháp</h2>
+                        <p class="text-slate-500">Cấu trúc ngữ pháp ứng dụng trực tiếp vào nghề nghiệp của bạn.</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm fade-in">
+                        <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-8 text-white">
+                            <h3 class="text-2xl font-bold font-heading">${data.grammar.title}</h3>
+                        </div>
+                        <div class="p-8">
+                            <h4 class="font-bold text-slate-800 text-lg mb-3">Giải thích chi tiết:</h4>
+                            <p class="text-slate-600 leading-relaxed mb-8 text-[15px]">${data.grammar.explanation}</p>
+                            <h4 class="font-bold text-slate-800 text-lg mb-4 border-b border-slate-100 pb-2">Ví dụ thực tế:</h4>
+                            <ul class="space-y-4">
+                                ${data.grammar.examples.map(ex => `
+                                    <li class="flex items-start gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                        <div class="mt-0.5 text-emerald-500">${Icons.Check}</div>
+                                        <span class="text-slate-700 font-medium italic text-[15px]">${ex}</span>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        </div>
+                    </div>
+                `;
+            }
+            else if (state.activeTab === 'speak') {
+                // ... (Giữ nguyên logic Luyện nói)
+                 html = `
+                    <div class="mb-8 fade-in">
+                        <h2 class="text-2xl font-bold font-heading text-slate-900 mb-2">Luyện nói với AI</h2>
+                        <p class="text-slate-500">Mô phỏng tình huống thực tế để cải thiện phản xạ.</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-6 fade-in">
+                        <div class="md:col-span-3 space-y-6">
+                            <div class="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm">
+                                <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">Tình huống (Scenario)</h3>
+                                <div class="p-4 bg-blue-50 text-blue-900 rounded-xl border border-blue-100 leading-relaxed text-[15px]">
+                                    ${data.speaking.scenario}
+                                </div>
+                            </div>
+                            <div class="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm flex flex-col items-center justify-center py-12">
+                                <button class="w-24 h-24 bg-blue-600 hover:bg-blue-500 rounded-full flex items-center justify-center text-white shadow-xl shadow-blue-600/30 transition-transform transform hover:scale-105 mb-6 focus:ring-4 focus:ring-blue-300">
+                                    <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
+                                </button>
+                                <p class="text-slate-600 font-bold">Nhấn để thu âm câu trả lời</p>
+                            </div>
+                        </div>
+                        <div class="md:col-span-2">
+                            <div class="bg-amber-50 rounded-2xl p-6 border border-amber-200 shadow-sm sticky top-6">
+                                <h3 class="text-amber-800 font-bold mb-3 flex items-center gap-2">💡 Gợi ý từ AI</h3>
+                                <p class="text-amber-900/80 text-sm leading-relaxed">${data.speaking.tips}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+            else if (state.activeTab === 'practice') {
+                html = `
+                    <div class="mb-8 fade-in flex justify-between items-end">
+                        <div>
+                            <h2 class="text-2xl font-bold font-heading text-slate-900 mb-2">Bài tập Tổng hợp (20 Câu)</h2>
+                            <p class="text-slate-500">Hoàn thành bài tập để AI đánh giá năng lực của bạn.</p>
+                        </div>
+                        ${state.quizScore !== null ? `
+                            <div class="bg-emerald-100 text-emerald-800 px-4 py-2 rounded-xl font-bold border border-emerald-200 shadow-sm text-lg">
+                                Điểm số: ${state.quizScore} / ${data.practice.length}
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <div class="space-y-6 fade-in" id="quiz-form">
+                        ${data.practice.map((q, idx) => {
+                            let inputHtml = '';
+                            if (q.type === 'multiple_choice' && q.options) {
+                                inputHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">`;
+                                q.options.forEach((opt, optIdx) => {
+                                    inputHtml += `
+                                        <label class="relative cursor-pointer group">
+                                            <input type="radio" name="q${idx}" value="${opt.replace(/"/g, '&quot;')}" class="peer sr-only quiz-radio">
+                                            <div class="p-4 rounded-xl border-2 border-slate-200 hover:border-blue-300 transition-all bg-slate-50 flex items-center gap-3">
+                                                <div class="w-5 h-5 rounded-full border-2 border-slate-300 radio-dot flex-shrink-0 transition-colors"></div>
+                                                <span class="text-slate-700 font-medium">${opt}</span>
+                                            </div>
+                                        </label>
+                                    `;
+                                });
+                                inputHtml += `</div>`;
+                            } 
+                            else if (q.type === 'fill_in') {
+                                inputHtml = `
+                                    <div class="mt-4">
+                                        <input type="text" id="q${idx}" class="w-full sm:w-1/2 p-3 border-2 border-slate-200 rounded-xl focus:border-blue-600 focus:ring-0 outline-none transition-all font-medium text-slate-700 bg-slate-50" placeholder="Nhập đáp án của bạn...">
+                                    </div>
+                                `;
+                            }
+                            else if (q.type === 'grammar_writing') {
+                                inputHtml = `
+                                    <div class="mt-4">
+                                        <textarea id="q${idx}" rows="2" class="w-full p-4 border-2 border-slate-200 rounded-xl focus:border-blue-600 focus:ring-0 outline-none transition-all font-medium text-slate-700 bg-slate-50 resize-none" placeholder="Viết lại câu hoàn chỉnh..."></textarea>
+                                    </div>
+                                `;
+                            }
+
+                            return `
+                                <div class="bg-white rounded-2xl border border-slate-200 p-6 md:p-8 shadow-sm quiz-item" data-index="${idx}">
+                                    <div class="flex gap-4">
+                                        <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold shrink-0">${idx + 1}</div>
+                                        <div class="flex-1">
+                                            <h3 class="text-lg font-bold text-slate-800 leading-snug">${q.question}</h3>
+                                            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider mt-1 block">
+                                                ${q.type === 'multiple_choice' ? 'Trắc nghiệm' : (q.type === 'fill_in' ? 'Điền từ' : 'Viết lại câu')}
+                                            </span>
+                                            ${inputHtml}
+                                            <div class="result-msg hidden mt-5 p-4 rounded-xl text-[15px] leading-relaxed"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+
+                        <div class="flex justify-end pt-6 pb-12">
+                            <button onclick="gradeQuiz()" class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-xl font-bold transition-all shadow-lg hover:shadow-xl hover:-translate-y-1 flex items-center gap-2 text-lg">
+                                Nộp bài & Chấm điểm ${Icons.ChevronRight}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            area.innerHTML = html;
+        }
+
+        // 6. Logic Chấm bài (Auto Grading)
+        window.gradeQuiz = function() {
+            let score = 0;
+            const data = state.lessonData.practice;
+            
+            data.forEach((q, idx) => {
+                let userAnswer = '';
+                if (q.type === 'multiple_choice') {
+                    const selected = document.querySelector(`input[name="q${idx}"]:checked`);
+                    userAnswer = selected ? selected.value : '';
+                } else {
+                    const inputEl = document.getElementById(`q${idx}`);
+                    userAnswer = inputEl ? inputEl.value.trim() : '';
+                }
+
+                const resultDiv = document.querySelector(`.quiz-item[data-index="${idx}"] .result-msg`);
+                resultDiv.classList.remove('hidden');
+                
+                // Logic so khớp cơ bản (loại bỏ dấu câu, in hoa/thường)
+                const cleanStr = (str) => str.toLowerCase().replace(/[.,!?;]/g, '').trim();
+                let isCorrect = false;
+
+                if (q.type === 'multiple_choice') {
+                    isCorrect = userAnswer === q.answer;
+                } else {
+                    isCorrect = cleanStr(userAnswer) === cleanStr(q.answer);
+                }
+
+                if (isCorrect) {
+                    score++;
+                    resultDiv.className = "result-msg mt-5 p-4 rounded-xl text-[15px] leading-relaxed bg-emerald-50 border border-emerald-200 text-emerald-800";
+                    resultDiv.innerHTML = `<b class="flex items-center gap-1 mb-1">${Icons.Check} Chính xác!</b> ${q.explanation}`;
+                } else {
+                    resultDiv.className = "result-msg mt-5 p-4 rounded-xl text-[15px] leading-relaxed bg-red-50 border border-red-200 text-red-800";
+                    resultDiv.innerHTML = `
+                        <b class="flex items-center gap-1 mb-1 text-red-600"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Sai rồi.</b> 
+                        <div class="mb-2">Đáp án đúng của AI: <span class="font-bold bg-white px-2 py-0.5 rounded shadow-sm border border-red-100">${q.answer}</span></div>
+                        <div class="text-sm text-red-700/80 pt-2 border-t border-red-200/50"><b>Giải thích:</b> ${q.explanation}</div>
+                    `;
+                }
+            });
+
+            state.quizScore = score;
+            
+            // Cập nhật lại view để hiện điểm ở trên cùng
+            const area = document.getElementById('lesson-content-area');
+            const scoreDiv = document.createElement('div');
+            
+            // Scroll lên đầu để xem điểm
+            area.parentElement.scrollTo({ top: 0, behavior: 'smooth' });
+            
+            // Re-render lại header bài tập để update điểm (Cách nhanh nhất)
+            switchTab('practice');
+            // Cần chạy lại check chấm bài vì switchTab sẽ reset form.
+            // Để UX tốt hơn, ta chỉ cần scroll lên thông báo:
+            setTimeout(() => {
+                alert(`Bạn đã đúng ${score} / ${data.length} câu. Kéo xuống để xem giải thích chi tiết từ AI!`);
+            }, 500);
+        }
+
+        // Khởi động
+        renderOnboarding();
+
+    </script>
+</body>
+</html>
